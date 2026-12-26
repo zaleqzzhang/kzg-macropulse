@@ -198,9 +198,65 @@ open MacroPulse.xcodeproj    # 选择 iPhone 模拟器 / 真机运行
 > ./scripts/resign_device.sh <UDID>     # 指定设备（或设置 MACROPULSE_DEVICE_ID）
 > ```
 >
-> 脚本会读取 `project.local.yml` 生成工程、清理本地旧描述文件以申请新的 7 天描述文件、`xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration` 构建并 `devicectl install`；日志写入 `~/Library/Logs/macropulse-resign.log`。可再配一个每天检查的 LaunchAgent 实现自动续签。
+> 脚本会读取 `project.local.yml` 生成工程、清理本地旧描述文件以申请新的 7 天描述文件、`xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration` 构建并 `devicectl install`；日志写入 `~/Library/Logs/macropulse-resign.log`。可再配一个每天检查的 LaunchAgent 实现自动续签（见下文「自动续签」）。
 >
 > 另注：`project.yml` 为真机 Debug 配置设置了 `SWIFT_OPTIMIZATION_LEVEL[sdk=iphoneos*] = -O`——iOS 18 的 Swift 运行时反修饰器在 `-Onone` 下解析深层嵌套的 SwiftUI 视图类型时可能耗尽 1MB 主线程栈；模拟器 Debug 仍为 `-Onone`。
+
+### 自动续签（LaunchAgent，可选）
+
+安装一个每天检查一次的 LaunchAgent，当描述文件剩余 ≤ 36 小时时自动运行 `scripts/resign_device.sh`（重新申请 7 天描述文件 → 构建 → 重装）：
+
+1. 写入 `~/Library/LaunchAgents/com.kzg.macropulse.resign.plist`：
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+     <key>Label</key>
+     <string>com.kzg.macropulse.resign</string>
+     <key>ProgramArguments</key>
+     <array>
+       <string>/bin/bash</string>
+       <string>/ABS/PATH/TO/kzg-macropulse/scripts/resign_device.sh</string>
+     </array>
+     <key>EnvironmentVariables</key>
+     <dict>
+       <key>PATH</key>
+       <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+       <!-- 可选：指定设备；留空则自动检测已配对的 iPhone -->
+       <key>MACROPULSE_DEVICE_ID</key>
+       <string>YOUR_DEVICE_UDID</string>
+     </dict>
+     <key>StartInterval</key>
+     <integer>86400</integer>
+     <key>RunAtLoad</key>
+     <true/>
+     <key>StandardOutPath</key>
+     <string>/tmp/macropulse-resign.launchd.log</string>
+     <key>StandardErrorPath</key>
+     <string>/tmp/macropulse-resign.launchd.log</string>
+   </dict>
+   </plist>
+   ```
+
+2. 加载与查看：
+
+   ```bash
+   plutil -lint ~/Library/LaunchAgents/com.kzg.macropulse.resign.plist
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kzg.macropulse.resign.plist
+   launchctl print gui/$(id -u)/com.kzg.macropulse.resign | grep -E "state|runs|run interval"
+   launchctl kickstart -k gui/$(id -u)/com.kzg.macropulse.resign   # 立即手动触发一次检查
+   ```
+
+3. 卸载：
+
+   ```bash
+   launchctl bootout gui/$(id -u)/com.kzg.macropulse.resign
+   rm ~/Library/LaunchAgents/com.kzg.macropulse.resign.plist
+   ```
+
+注意：Mac 需开机并已登录；手机需与 Mac 同一 Wi-Fi 或插线且已配对，开发者模式保持开启；Mac 连续关机/睡眠超过 7 天或手机长期不在线会导致过期，连上后手动运行一次 `scripts/resign_device.sh` 即可。日志：`~/Library/Logs/macropulse-resign.log`（脚本）与 plist 里的 `StandardOutPath` / `StandardErrorPath`（launchd 输出）。
 
 ### 运行测试与静态验证
 
