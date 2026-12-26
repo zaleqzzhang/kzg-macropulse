@@ -46,6 +46,11 @@ targets:
           - "$(inherited)"
           - "@executable_path/Frameworks"
       configs:
+        Debug:
+          # iOS 18's Swift runtime demangler recursively resolves deeply nested SwiftUI
+          # view types and can overflow the 1 MB main-thread stack in -Onone builds.
+          # Optimize device Debug builds only; Simulator Debug stays -Onone.
+          SWIFT_OPTIMIZATION_LEVEL[sdk=iphoneos*]: "-O"
         Release:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution"
