@@ -158,7 +158,8 @@ MacroPulseApp
 ├── UITests/MacroPulseUITests/   # 9 个 UI 测试（双语 / 明暗主题截图）
 ├── Resources/                   # Info.plist、PrivacyInfo.xcprivacy、Assets.xcassets
 ├── metadata/                    # App Store 双语元数据（en-US / zh-Hans）+ 审核说明 + 隐私政策
-├── scripts/                     # verify_project.py、auto_release_asc.py、sg_command_dispatch.py
+├── scripts/                     # verify_project.py、auto_release_asc.py、sg_command_dispatch.py、
+│                                # resign_device.sh（真机 7 天重签）
 ├── .github/workflows/ios-ci.yml # GitHub Actions：构建、测试、截图、TestFlight、提交
 ├── codemagic.yaml               # Codemagic 备用管线
 ├── ci_scripts/ci_post_clone.sh  # Xcode Cloud 克隆后钩子
@@ -188,6 +189,16 @@ open MacroPulse.xcodeproj    # 选择 iPhone 模拟器 / 真机运行
 ```
 
 > **真机调试**：`project.yml` 中的 `DEVELOPMENT_TEAM` / 分发描述文件属于项目发布配置。使用个人 Apple ID（Personal Team）调试时，可复制 `project.yml` 为 `project.local.yml`（已被 `.gitignore` 忽略），修改 `DEVELOPMENT_TEAM` 与两个 `PRODUCT_BUNDLE_IDENTIFIER`（`.macropulse` / `.macropulse.widget`），再执行 `xcodegen generate --spec project.local.yml`。
+>
+> 免费 Personal Team 的描述文件 **7 天过期**。到期前运行 `scripts/resign_device.sh` 可重新签名并重装，重置 7 天有效期：
+>
+> ```bash
+> ./scripts/resign_device.sh            # 自动检测已配对的 iPhone；剩余 > 36h 则跳过
+> FORCE=1 ./scripts/resign_device.sh    # 强制立即续签
+> ./scripts/resign_device.sh <UDID>     # 指定设备（或设置 MACROPULSE_DEVICE_ID）
+> ```
+>
+> 脚本会读取 `project.local.yml` 生成工程、清理本地旧描述文件以申请新的 7 天描述文件、`xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration` 构建并 `devicectl install`；日志写入 `~/Library/Logs/macropulse-resign.log`。可再配一个每天检查的 LaunchAgent 实现自动续签。
 >
 > 另注：`project.yml` 为真机 Debug 配置设置了 `SWIFT_OPTIMIZATION_LEVEL[sdk=iphoneos*] = -O`——iOS 18 的 Swift 运行时反修饰器在 `-Onone` 下解析深层嵌套的 SwiftUI 视图类型时可能耗尽 1MB 主线程栈；模拟器 Debug 仍为 `-Onone`。
 
